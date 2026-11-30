@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "id": "entity-list",
+  "version": "${version}",
+  "name": "Entity List",
+  "description": "Meteor Client addon that lists dropped items with total counts, players with health and distance, and loaded entities grouped by type.",
+  "authors": [
+    "Dalict"
+  ],
+  "license": "MIT",
+  "environment": "client",
+  "entrypoints": {
+    "meteor": [
+      "com.dalict.entitylist.EntityListAddon"
+    ]
+  },
+  "depends": {
+    "java": ">=${java_version}",
+    "minecraft": "${minecraft_compat}",
+    "fabricloader": ">=${loader_version}",
+    "meteor-client": "${meteor_compat}"
+  },
+  "custom": {
+    "meteor-client:color": "145,61,226"
+  }
+}
