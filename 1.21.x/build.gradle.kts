@@ -12,7 +12,7 @@ val modVersion = providers.gradleProperty("mod_version").get()
 val javaVersion = providers.gradleProperty("java_version").get()
 val archivesBaseName = providers.gradleProperty("archives_base_name").get()
 
-val minecraftCompat = if (minecraftVersion.startsWith("1.21")) "~1.21" else minecraftVersion
+val minecraftCompat = "~$minecraftVersion"
 val meteorCompat = ">=$minecraftVersion-0"
 
 base {
