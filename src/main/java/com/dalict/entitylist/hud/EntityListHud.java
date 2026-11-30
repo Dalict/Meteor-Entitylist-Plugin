@@ -11,7 +11,7 @@ import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.player.AbstractClientPlayer;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
-import net.minecraft.world.entity.EntityTypes;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
@@ -198,7 +198,9 @@ public class EntityListHud extends HudElement {
         .name("entities")
         .description("Entity types to hide (blacklist) or show (whitelist).")
         .defaultValue(Set.of())
-        .filter(type -> type != null && type != EntityTypes.PLAYER && type != EntityTypes.ITEM)
+        .filter(type -> type != null
+            && !BuiltInRegistries.ENTITY_TYPE.getKey(type).toString().equals("minecraft:player")
+            && !BuiltInRegistries.ENTITY_TYPE.getKey(type).toString().equals("minecraft:item"))
         .visible(showEntities::get)
         .build()
     );
