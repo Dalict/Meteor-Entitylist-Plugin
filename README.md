@@ -12,6 +12,13 @@
 
 构建和版本适配通过 `gradle.properties` 或 `tools/version_manager.py` 管理，不需要修改本 README。README 只描述功能与使用方式，只有新增功能或设置项时才需要更新。
 
+## 版本保留策略
+
+- 每个版本使用独立 tag / Release；旧 tag、旧 Release 和旧附件不会被删除或覆盖。
+- 发布新版本时，旧版本的 jar、校验文件和对应版本的版本管理工具继续保留。
+- 本地构建会自动归档到 `dist/`；同名但内容不同会追加时间戳，不覆盖旧文件。
+- 版本管理工具会自动在 `dist/tools/` 保留副本；源码也始终保存在 Git 历史中。
+
 ## 构建
 
 ```bash
@@ -37,6 +44,7 @@ Windows 下也可以用 `pythonw tools/version_manager.py` 启动，不显示控
 - “获取最新适配版本”会查询 Meteor Maven 和 Fabric Meta，自动填入最新的 MC / Loader / Meteor build。
 - “应用并构建”会先写入配置，再执行 Gradle，产物命名为
   `meteor-entity-list-<模组版本>-fabric-<MC版本>.jar`。
+- 构建成功后自动归档 jar 到 `dist/`，并保留工具副本到 `dist/tools/`，不会覆盖旧版本。
 - HTTP 代理默认读取 Windows 系统代理，也可以手动填写。
 
 ## 安装
