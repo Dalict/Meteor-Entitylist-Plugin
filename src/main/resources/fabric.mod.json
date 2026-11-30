@@ -15,9 +15,7 @@
     ]
   },
   "depends": {
-    "java": ">=${java_version}",
     "minecraft": "${minecraft_compat}",
-    "fabricloader": ">=${loader_version}",
     "meteor-client": "${meteor_compat}"
   },
   "custom": {

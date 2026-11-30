@@ -35,12 +35,10 @@ ARCHIVE_BASE = "meteor-entity-list"
 DIST_DIR = "dist"
 METEOR_GROUP_URL = "https://maven.meteordev.org/snapshots/meteordevelopment/meteor-client"
 METEOR_METADATA_URL = f"{METEOR_GROUP_URL}/maven-metadata.xml"
-FABRIC_LOADER_URL = "https://meta.fabricmc.net/v2/versions/loader/{mc}"
-USER_AGENT = "Meteor-Entity-List-Version-Manager/1.0"
+USER_AGENT = "Meteor-Entity-List-MC-Version-Manager/2.0"
 
 MOD_RE = re.compile(r"^[0-9A-Za-z][0-9A-Za-z._+-]*$")
 MC_RE = re.compile(r"^\d+\.\d+(?:\.\d+)?(?:-(?:pre|rc)[.-]\d+)?$")
-LOADER_RE = re.compile(r"^\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.+-]+)?$")
 
 
 @dataclass(frozen=True)
@@ -48,9 +46,6 @@ class Config:
     project: Path
     mod_version: str
     minecraft: str
-    loader: str
-    meteor_build: str
-    java_version: str
     proxy: str
 
 
@@ -84,9 +79,8 @@ def to_minecraft_compat(version: str) -> str:
     return version
 
 
-def meteor_compat(minecraft: str, build: str) -> str:
-    build = (build or "").strip()
-    return f">={minecraft}-{build}" if build else "*"
+def meteor_compat(minecraft: str) -> str:
+    return f">={minecraft}-0"
 
 
 def artifact_name(mod_version: str, minecraft: str) -> str:
@@ -201,57 +195,20 @@ def latest_meteor_version(proxy: str) -> str:
     return versions[-1]
 
 
-def fetch_meteor_build(minecraft: str, proxy: str) -> str:
+def latest_meteor_minecraft(proxy: str) -> str:
+    return latest_meteor_version(proxy)[: -len("-SNAPSHOT")]
+
+
+def meteor_available(minecraft: str, proxy: str) -> bool:
     version = f"{minecraft}-SNAPSHOT"
     url = f"{METEOR_GROUP_URL}/{urllib.parse.quote(version)}/maven-metadata.xml"
     try:
-        root = ET.fromstring(http_get(url, proxy))
+        http_get(url, proxy)
+        return True
     except urllib.error.HTTPError as error:
         if error.code == 404:
-            return ""
+            return False
         raise
-
-    node = root.find("./versioning/snapshot/buildNumber")
-    if node is not None and (node.text or "").strip():
-        return (node.text or "").strip()
-
-    for node in root.findall("./versioning/snapshotVersions/snapshotVersion/value"):
-        value = (node.text or "").strip()
-        match = re.search(r"-(\d+)$", value)
-        if match:
-            return match.group(1)
-    return ""
-
-
-def fetch_fabric_loader(minecraft: str, proxy: str) -> str:
-    url = FABRIC_LOADER_URL.format(mc=urllib.parse.quote(minecraft))
-    entries = json.loads(http_get(url, proxy).decode("utf-8"))
-    if not entries:
-        return ""
-
-    # /v2/versions/loader/<mc> returns entries shaped like
-    # {"loader": {"version": ..., "stable": ...}, "intermediary": {...}, ...}
-    for entry in entries:
-        loader = entry.get("loader") or entry
-        if loader.get("stable"):
-            return str(loader.get("version") or "")
-
-    loader = entries[0].get("loader") or entries[0]
-    return str(loader.get("version") or "")
-
-
-def resolve_latest(proxy: str) -> tuple[str, str, str]:
-    meteor_version = latest_meteor_version(proxy)
-    minecraft = meteor_version[: -len("-SNAPSHOT")]
-    build = fetch_meteor_build(minecraft, proxy)
-    loader = fetch_fabric_loader(minecraft, proxy)
-    return minecraft, loader, build
-
-
-def resolve_for_minecraft(minecraft: str, proxy: str) -> tuple[str, str]:
-    build = fetch_meteor_build(minecraft, proxy)
-    loader = fetch_fabric_loader(minecraft, proxy)
-    return loader, build
 
 
 # ---------------------------------------------------------------------------
@@ -269,7 +226,12 @@ def read_properties(path: Path) -> dict[str, str]:
     return values
 
 
-def update_properties_text(text: str, values: dict[str, str]) -> str:
+def update_properties_text(
+    text: str,
+    values: dict[str, str],
+    remove_keys: set[str] | None = None,
+) -> str:
+    remove_keys = remove_keys or set()
     lines = text.splitlines()
     seen: set[str] = set()
     output: list[str] = []
@@ -278,6 +240,8 @@ def update_properties_text(text: str, values: dict[str, str]) -> str:
         stripped = line.strip()
         if stripped and not stripped.startswith("#") and "=" in stripped:
             key = stripped.split("=", 1)[0].strip()
+            if key in remove_keys:
+                continue
             if key in values:
                 output.append(f"{key}={values[key]}")
                 seen.add(key)
@@ -295,9 +259,7 @@ def update_properties_text(text: str, values: dict[str, str]) -> str:
 
 def ensure_fabric_placeholders(text: str) -> str:
     replacements = (
-        (r'"java"\s*:\s*"[^"]*"', '"java": ">=${java_version}"'),
         (r'"minecraft"\s*:\s*"[^"]*"', '"minecraft": "${minecraft_compat}"'),
-        (r'"fabricloader"\s*:\s*"[^"]*"', '"fabricloader": ">=${loader_version}"'),
         (r'"meteor-client"\s*:\s*"[^"]*"', '"meteor-client": "${meteor_compat}"'),
     )
     for pattern, replacement in replacements:
@@ -328,14 +290,14 @@ def apply_config(config: Config) -> list[str]:
     props_values = {
         "mod_version": config.mod_version,
         "minecraft_version": config.minecraft,
-        "loader_version": config.loader,
-        "meteor_version": f"{config.minecraft}-SNAPSHOT",
-        "meteor_build": config.meteor_build,
-        "java_version": config.java_version,
         "archives_base_name": ARCHIVE_BASE,
     }
     old_props = props_path.read_text(encoding="utf-8")
-    new_props = update_properties_text(old_props, props_values)
+    new_props = update_properties_text(
+        old_props,
+        props_values,
+        remove_keys={"meteor_version", "meteor_build"},
+    )
     if new_props != old_props:
         props_path.write_text(new_props, encoding="utf-8", newline="\n")
         changed.append("gradle.properties")
@@ -439,9 +401,6 @@ class VersionManagerApp(tk.Tk):
         self.project_var = tk.StringVar(value=str(find_project_root()))
         self.mod_var = tk.StringVar()
         self.minecraft_var = tk.StringVar()
-        self.loader_var = tk.StringVar()
-        self.build_var = tk.StringVar()
-        self.java_var = tk.StringVar()
         self.proxy_var = tk.StringVar(value=detect_system_proxy())
         self.preview_var = tk.StringVar()
         self.meteor_dep_var = tk.StringVar()
@@ -451,11 +410,9 @@ class VersionManagerApp(tk.Tk):
         self._bind_preview()
         self._load_project(Path(self.project_var.get()))
         self.after(70, self._poll_queue)
-        self._append_log_now("Meteor Entity List 版本管理器已启动。", "info")
+        self._append_log_now("Meteor Entity List 版本管理器（MC-only）已启动。", "info")
         self._append_log_now(f"项目目录：{self.project_var.get()}")
-        self._append_log_now("填写版本后点“应用并构建”；或先点“获取最新适配版本”。")
-        if self.proxy_var.get():
-            self._append_log_now(f"检测到系统代理：{self.proxy_var.get()}")
+        self._append_log_now("填写模组版本和 MC 版本后点“应用并构建”。")
 
     # UI ------------------------------------------------------------------
 
@@ -497,10 +454,7 @@ class VersionManagerApp(tk.Tk):
         fields = (
             ("模组版本", self.mod_var, 0, 0),
             ("Minecraft", self.minecraft_var, 0, 2),
-            ("Fabric Loader", self.loader_var, 1, 0),
-            ("Meteor 构建号", self.build_var, 1, 2),
-            ("Java 版本", self.java_var, 2, 0),
-            ("HTTP 代理（可选）", self.proxy_var, 2, 2),
+            ("HTTP 代理（可选）", self.proxy_var, 1, 0),
         )
         for label, variable, row, column in fields:
             ttk.Label(version_frame, text=label).grid(
@@ -511,10 +465,10 @@ class VersionManagerApp(tk.Tk):
             )
 
         ttk.Label(version_frame, textvariable=self.meteor_dep_var, foreground="#555555").grid(
-            row=3, column=0, columnspan=4, sticky="w", pady=(6, 0)
+            row=2, column=0, columnspan=4, sticky="w", pady=(6, 0)
         )
         ttk.Label(version_frame, textvariable=self.preview_var, foreground="#1565c0").grid(
-            row=4, column=0, columnspan=4, sticky="w", pady=(2, 0)
+            row=3, column=0, columnspan=4, sticky="w", pady=(2, 0)
         )
 
         actions = ttk.LabelFrame(outer, text="操作", padding=8)
@@ -561,17 +515,16 @@ class VersionManagerApp(tk.Tk):
         self.log_text.tag_configure("error", foreground="#c62828")
 
     def _bind_preview(self) -> None:
-        for variable in (self.mod_var, self.minecraft_var, self.build_var):
+        for variable in (self.mod_var, self.minecraft_var):
             variable.trace_add("write", self._update_preview)
 
     def _update_preview(self, *_: object) -> None:
         mod_version = self.mod_var.get().strip() or "?"
         minecraft = self.minecraft_var.get().strip() or "?"
-        build = self.build_var.get().strip()
         self.preview_var.set(f"产物：{artifact_name(mod_version, minecraft)}")
         dependency = f"{minecraft}-SNAPSHOT"
         self.meteor_dep_var.set(
-            f"Meteor 依赖：{dependency}    运行要求：{meteor_compat(minecraft, build)}"
+            f"Meteor 依赖：{dependency}    运行要求：{meteor_compat(minecraft)}"
         )
 
     # Queue / logging -----------------------------------------------------
@@ -655,18 +608,6 @@ class VersionManagerApp(tk.Tk):
         self.project_var.set(str(project))
         self.mod_var.set(properties.get("mod_version", "1.0.0"))
         self.minecraft_var.set(properties.get("minecraft_version", "26.3"))
-        self.loader_var.set(properties.get("loader_version", "0.19.5"))
-        self.java_var.set(properties.get("java_version", "25"))
-
-        build = properties.get("meteor_build", "").strip()
-        if not build:
-            match = re.search(
-                r'"meteor-client"\s*:\s*">=[^"]*-(\d+)"',
-                fabric_path.read_text(encoding="utf-8"),
-            )
-            if match:
-                build = match.group(1)
-        self.build_var.set(build)
         self._update_preview()
 
     # Validation ----------------------------------------------------------
@@ -680,29 +621,17 @@ class VersionManagerApp(tk.Tk):
 
         mod_version = self.mod_var.get().strip()
         minecraft = self.minecraft_var.get().strip()
-        loader = self.loader_var.get().strip()
-        build = self.build_var.get().strip()
-        java_version = self.java_var.get().strip()
         proxy = self.proxy_var.get().strip()
 
         if not MOD_RE.fullmatch(mod_version):
             raise ValueError("模组版本格式不正确，例如 1.1.0。")
         if not MC_RE.fullmatch(minecraft):
             raise ValueError("Minecraft 版本格式不正确，例如 26.3。")
-        if not LOADER_RE.fullmatch(loader):
-            raise ValueError("Fabric Loader 版本格式不正确，例如 0.19.5。")
-        if build and not build.isdigit():
-            raise ValueError("Meteor 构建号应为数字，例如 42。")
-        if not java_version.isdigit() or int(java_version) < 8:
-            raise ValueError("Java 版本应为 >= 8 的整数，例如 25。")
 
         return Config(
             project=project,
             mod_version=mod_version,
             minecraft=minecraft,
-            loader=loader,
-            meteor_build=build,
-            java_version=java_version,
             proxy=proxy,
         )
 
@@ -713,15 +642,10 @@ class VersionManagerApp(tk.Tk):
         self._run_async("查询最新适配版本", self._fetch_latest_action, proxy)
 
     def _fetch_latest_action(self, proxy: str) -> None:
-        self._set_status("正在查询 Meteor / Fabric…")
-        minecraft, loader, build = resolve_latest(proxy)
+        self._set_status("正在查询 Meteor 最新 MC 版本…")
+        minecraft = latest_meteor_minecraft(proxy)
         self._set_var(self.minecraft_var, minecraft)
-        self._set_var(self.loader_var, loader)
-        self._set_var(self.build_var, build)
-        self._log(
-            f"最新适配：Minecraft {minecraft} / Fabric Loader {loader} / Meteor build {build or '未知'}",
-            "success",
-        )
+        self._log(f"最新适配 Minecraft：{minecraft}", "success")
         self._set_status("版本查询完成")
 
     def _fetch_for_mc(self) -> None:
@@ -734,15 +658,8 @@ class VersionManagerApp(tk.Tk):
 
     def _fetch_for_mc_action(self, minecraft: str, proxy: str) -> None:
         self._set_status(f"正在查询 Minecraft {minecraft}…")
-        loader, build = resolve_for_minecraft(minecraft, proxy)
-        if loader:
-            self._set_var(self.loader_var, loader)
-            self._log(f"Fabric Loader：{loader}", "success")
-        else:
-            self._log("Fabric Meta 没有返回该 MC 版本的 Loader。", "error")
-        if build:
-            self._set_var(self.build_var, build)
-            self._log(f"Meteor build：{build}", "success")
+        if meteor_available(minecraft, proxy):
+            self._log(f"Meteor Maven 已提供 {minecraft}-SNAPSHOT。", "success")
         else:
             self._log(
                 f"Meteor Maven 没有 {minecraft}-SNAPSHOT（可能尚未适配该 MC 版本）。",

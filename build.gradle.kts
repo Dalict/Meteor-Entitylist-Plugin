@@ -4,11 +4,10 @@ plugins {
 
 val minecraftVersion = providers.gradleProperty("minecraft_version").get()
 val loaderVersion = providers.gradleProperty("loader_version").get()
-val meteorVersion = providers.gradleProperty("meteor_version").get()
-val meteorBuild = providers.gradleProperty("meteor_build").getOrElse("").trim()
 val javaVersion = providers.gradleProperty("java_version").get()
+val meteorVersion = "$minecraftVersion-SNAPSHOT"
 val minecraftCompat = toMinecraftCompat(minecraftVersion)
-val meteorCompat = if (meteorBuild.isEmpty()) "*" else ">=$minecraftVersion-$meteorBuild"
+val meteorCompat = ">=$minecraftVersion-0"
 
 fun toMinecraftCompat(version: String): String {
     // Stable release: 26.3 / 26.3.1 -> ~26.3
@@ -70,12 +69,8 @@ tasks {
     processResources {
         val propertyMap = mapOf(
             "version" to project.version,
-            "minecraft_version" to minecraftVersion,
             "minecraft_compat" to minecraftCompat,
-            "loader_version" to loaderVersion,
-            "meteor_version" to meteorVersion,
-            "meteor_compat" to meteorCompat,
-            "java_version" to javaVersion
+            "meteor_compat" to meteorCompat
         )
 
         inputs.properties(propertyMap)
