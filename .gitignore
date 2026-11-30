@@ -2,7 +2,6 @@
 build/
 run/
 dist/
-tools/
 *.log
 .idea/
 *.iml
