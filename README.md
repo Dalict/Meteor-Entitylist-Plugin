@@ -6,14 +6,11 @@
 2. **掉落物**：按物品聚合，显示总数量，例如 `钻石 x64`
 3. **生物 / 其他实体**：按实体类型聚合，例如 `僵尸 x5`
 
-## 环境要求
+## 兼容性
 
-| 组件 | 版本 |
-|---|---|
-| Minecraft | 26.3 |
-| Fabric Loader | >= 0.19.5 |
-| Meteor Client | 26.3 build 42 或更新（`meteor-client >= 26.3-42`） |
-| Java | 25 |
+本插件跟随 Meteor Client 的版本适配。请使用与你的 Minecraft 版本对应的 Meteor Client、Fabric Loader 和 Java 运行环境；具体支持版本以 Meteor Client 官方发布为准。
+
+构建和版本适配通过 `gradle.properties` 或 `tools/version_manager.py` 管理，不需要修改本 README。README 只描述功能与使用方式，只有新增功能或设置项时才需要更新。
 
 ## 构建
 
@@ -21,15 +18,30 @@
 ./gradlew build
 ```
 
-产物：`build/libs/entity-list-1.1.0.jar`
+产物：`build/libs/meteor-entity-list-<模组版本>-fabric-<MC版本>.jar`
 
 > 本工程与 Meteor 源码一致，使用 Loom 的非混淆模式（Mojang 命名，无 remap 步骤）。
-> wrapper 中 Gradle 发行包默认指向华为云镜像；如网络可直连 Gradle 官网，可改回
-> `https\://services.gradle.org/distributions/gradle-9.8.1-bin.zip`。
+> Gradle wrapper 默认指向华为云镜像；如网络可直连 Gradle 官网，可自行调整 wrapper 配置。
+
+## 版本管理工具
+
+`tools/version_manager.py` 提供一个 Tkinter GUI，用于在 MC / Fabric / Meteor 更新后快速适配版本：
+
+```bash
+python tools/version_manager.py
+```
+
+Windows 下也可以用 `pythonw tools/version_manager.py` 启动，不显示控制台窗口。
+
+- 自动更新 `gradle.properties` 和 `fabric.mod.json` 中的版本信息；版本适配不再修改 README。
+- “获取最新适配版本”会查询 Meteor Maven 和 Fabric Meta，自动填入最新的 MC / Loader / Meteor build。
+- “应用并构建”会先写入配置，再执行 Gradle，产物命名为
+  `meteor-entity-list-<模组版本>-fabric-<MC版本>.jar`。
+- HTTP 代理默认读取 Windows 系统代理，也可以手动填写。
 
 ## 安装
 
-把 `entity-list-1.1.0.jar` 放进 `mods/` 目录，与 `meteor-client` 的 jar 并存即可。
+把 `meteor-entity-list-<模组版本>-fabric-<MC版本>.jar`（或 `meteor-entity-list-*.jar`）放进 `mods/` 目录，与 `meteor-client` 的 jar 并存即可。
 
 ## 使用
 

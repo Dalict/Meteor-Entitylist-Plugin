@@ -5,6 +5,29 @@ plugins {
 val minecraftVersion = providers.gradleProperty("minecraft_version").get()
 val loaderVersion = providers.gradleProperty("loader_version").get()
 val meteorVersion = providers.gradleProperty("meteor_version").get()
+val meteorBuild = providers.gradleProperty("meteor_build").getOrElse("").trim()
+val javaVersion = providers.gradleProperty("java_version").get()
+val minecraftCompat = toMinecraftCompat(minecraftVersion)
+val meteorCompat = if (meteorBuild.isEmpty()) "*" else ">=$minecraftVersion-$meteorBuild"
+
+fun toMinecraftCompat(version: String): String {
+    // Stable release: 26.3 / 26.3.1 -> ~26.3
+    Regex("""^(\d{2})\.([1-9]\d*)(?:\.(\d+))?$""").matchEntire(version)?.let {
+        val (year, drop, _) = it.destructured
+        return "~$year.$drop"
+    }
+
+    // Pre-release / release candidate
+    Regex("""^(\d{2})\.([1-9]\d*)-pre[-.](\d+)$""").matchEntire(version)?.let {
+        return version.replace("-pre-", "-pre.")
+    }
+
+    Regex("""^(\d{2})\.([1-9]\d*)-rc[-.](\d+)$""").matchEntire(version)?.let {
+        return version.replace("-rc-", "-rc.")
+    }
+
+    return version
+}
 
 base {
     archivesName = providers.gradleProperty("archives_base_name").get()
@@ -39,7 +62,7 @@ dependencies {
 
 java {
     toolchain {
-        languageVersion.set(JavaLanguageVersion.of(25))
+        languageVersion.set(JavaLanguageVersion.of(javaVersion.toInt()))
     }
 }
 
@@ -48,8 +71,11 @@ tasks {
         val propertyMap = mapOf(
             "version" to project.version,
             "minecraft_version" to minecraftVersion,
+            "minecraft_compat" to minecraftCompat,
             "loader_version" to loaderVersion,
-            "meteor_version" to meteorVersion
+            "meteor_version" to meteorVersion,
+            "meteor_compat" to meteorCompat,
+            "java_version" to javaVersion
         )
 
         inputs.properties(propertyMap)
@@ -64,6 +90,8 @@ tasks {
     }
 
     jar {
+        archiveClassifier.set("fabric-$minecraftVersion")
+
         from("LICENSE") {
             rename { "LICENSE_entity-list" }
         }
