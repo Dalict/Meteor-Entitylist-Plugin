@@ -104,8 +104,4 @@
 - **生物**：来自 `mc.level.entitiesForRendering()`，按实体类型聚合，使用客户端本地化名称。
 - 设置保存在 Meteor 的 HUD 配置里，退出重进仍然保留。
 
-## 许可证
-
-本项目采用 **MIT License**，版权归 Dalict 所有（Copyright © 2026 Dalict）。
-
-完整许可文本见 [LICENSE](LICENSE)，构建时会一并打包进 jar（`LICENSE_entity-list`）。
+[MIT License](LICENSE)
