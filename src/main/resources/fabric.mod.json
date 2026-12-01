@@ -3,7 +3,7 @@
   "id": "entity-list",
   "version": "${version}",
   "name": "Entity List",
-  "description": "Meteor Client addon that lists dropped items with total counts, players with health and distance, and loaded entities grouped by type.",
+  "description": "Meteor Client addon that displays players, then dropped items and loaded entities with Meteor category colors.",
   "authors": [
     "Dalict"
   ],
