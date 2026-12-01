@@ -9,8 +9,8 @@
 
 ## 兼容性
 
-- **1.3.0 起只维护 26.x**：当前发布支持 26.1.2、26.2、26.3，对应 Meteor Client 的 26.x 构建。
-- **1.21.x 源码保留但不再维护**。1.21.4 – 1.21.11 的旧 jar 继续保留在 1.2.0 Release 中，可继续使用。
+- **1.3.0 同时提供 26.x 与 1.21.x 构建**：26.1.2、26.2、26.3，以及 1.21.4、1.21.5、1.21.6、1.21.7、1.21.8、1.21.10、1.21.11。
+- 根目录源码面向 26.x；`1.21.x/` 是独立的 Yarn 工程。
 - 请使用与你的 Minecraft 版本对应的 Meteor Client、Fabric Loader 和 Java 运行环境；具体支持版本以 Meteor Client 官方发布为准。
 - 构建和版本适配通过 `gradle.properties` 管理，不需要修改本 README。README 只描述功能与使用方式，只有新增功能或设置项时才需要更新。
 
@@ -18,7 +18,7 @@
 
 - 每个版本使用独立 tag / Release；旧 tag、旧 Release 和旧附件不会被删除或覆盖。
 - 每次发布新版本时，旧版本的 jar、校验文件和 Release 继续保留。
-- 1.3.0 及以后只发布 26.x 资产；1.21.x 资产保留在 1.2.0。
+- 1.3.0 Release 同时包含 1.21.x 和 26.x 资产；旧版本的资产继续保留。
 
 ## 构建
 
@@ -28,7 +28,14 @@
 
 产物：`build/libs/meteor-entity-list-<模组版本>-fabric-<MC版本>.jar`
 
-> 本工程与 Meteor 源码一致，使用 Loom 的非混淆模式（Mojang 命名，无 remap 步骤）。
+1.21.x 子工程独立构建：
+
+```bash
+cd 1.21.x
+./gradlew build
+```
+
+> 根目录工程与 Meteor 源码一致，使用 Loom 的非混淆模式（Mojang 命名，无 remap 步骤）；`1.21.x/` 使用标准 Yarn 映射。
 > Gradle wrapper 默认指向华为云镜像；如网络可直连 Gradle 官网，可自行调整 wrapper 配置。
 
 ## 安装

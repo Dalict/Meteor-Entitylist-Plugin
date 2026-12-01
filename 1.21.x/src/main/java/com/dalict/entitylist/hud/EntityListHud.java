@@ -7,8 +7,9 @@ import meteordevelopment.meteorclient.utils.entity.EntityUtils;
 import meteordevelopment.meteorclient.utils.player.PlayerUtils;
 import meteordevelopment.meteorclient.utils.render.color.Color;
 import meteordevelopment.meteorclient.utils.render.color.SettingColor;
-import net.minecraft.client.network.AbstractClientPlayerEntity;
 import net.minecraft.client.world.ClientWorld;
+import net.minecraft.client.network.AbstractClientPlayerEntity;
+import net.minecraft.registry.Registries;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.EntityType;
 import net.minecraft.entity.ItemEntity;
@@ -24,18 +25,24 @@ public class EntityListHud extends HudElement {
     public static final HudElementInfo<EntityListHud> INFO = new HudElementInfo<>(
         Hud.GROUP,
         "entity-list",
-        "Displays dropped items with total counts, players with health and distance, and loaded entities grouped by type.",
+        "Displays players, then dropped items and loaded entities with Meteor category colors.",
         EntityListHud::new
     );
 
-    private static final Color HEALTH_HIGH = new Color(60, 255, 60);
-    private static final Color HEALTH_MEDIUM = new Color(255, 215, 0);
-    private static final Color HEALTH_LOW = new Color(255, 60, 60);
+    private static final Color HEALTH_HIGH = new Color(85, 255, 85);
+    private static final Color HEALTH_MEDIUM = new Color(255, 170, 0);
+    private static final Color HEALTH_LOW = new Color(255, 85, 85);
+    private static final Color BRACKET_COLOR = new Color(170, 170, 170);
+    private static final Color COUNT_COLOR = new Color(255, 255, 255);
+    private static final Color DISTANCE_COLOR = new Color(170, 170, 170);
+    private static final Color PLACEHOLDER_COLOR = new Color(170, 170, 170);
 
     private final SettingGroup sgGeneral = settings.getDefaultGroup();
+    private final SettingGroup sgColors = settings.createGroup("Colors");
     private final SettingGroup sgPlayers = settings.createGroup("Players");
     private final SettingGroup sgItems = settings.createGroup("Items");
     private final SettingGroup sgEntities = settings.createGroup("Entities");
+    private final SettingGroup sgAnimation = settings.createGroup("Animation");
     private final SettingGroup sgScale = settings.createGroup("Scale");
     private final SettingGroup sgBackground = settings.createGroup("Background");
 
@@ -62,18 +69,13 @@ public class EntityListHud extends HudElement {
         .build()
     );
 
-    private final Setting<Boolean> highlightNew = sgGeneral.add(new BoolSetting.Builder()
-        .name("highlight-new")
-        .description("Highlights item and entity lines that just appeared.")
-        .defaultValue(true)
-        .build()
-    );
-
-    private final Setting<SettingColor> highlightColor = sgGeneral.add(new ColorSetting.Builder()
-        .name("highlight-color")
-        .description("Color used for newly appeared lines.")
-        .visible(highlightNew::get)
-        .defaultValue(new SettingColor(255, 255, 0))
+    private final Setting<Integer> maxLines = sgGeneral.add(new IntSetting.Builder()
+        .name("max-lines")
+        .description("The max number of lines in the combined drops/entities section.")
+        .defaultValue(30)
+        .min(1)
+        .sliderRange(1, 100)
+        .visible(() -> showItems.get() || showEntities.get())
         .build()
     );
 
@@ -81,20 +83,6 @@ public class EntityListHud extends HudElement {
         .name("shadow")
         .description("Renders shadow behind text.")
         .defaultValue(true)
-        .build()
-    );
-
-    private final Setting<SettingColor> primaryColor = sgGeneral.add(new ColorSetting.Builder()
-        .name("primary-color")
-        .description("Color of player and entity names.")
-        .defaultValue(new SettingColor())
-        .build()
-    );
-
-    private final Setting<SettingColor> secondaryColor = sgGeneral.add(new ColorSetting.Builder()
-        .name("secondary-color")
-        .description("Color of counts and distances.")
-        .defaultValue(new SettingColor(175, 175, 175))
         .build()
     );
 
@@ -109,6 +97,71 @@ public class EntityListHud extends HudElement {
         .name("border")
         .description("How much space to add around the element.")
         .defaultValue(0)
+        .build()
+    );
+
+    // Colors
+
+    private final Setting<Boolean> colorCoded = sgColors.add(new BoolSetting.Builder()
+        .name("color-coded")
+        .description("Colors lines by Meteor's entity category. When off, all text is white.")
+        .defaultValue(true)
+        .build()
+    );
+
+    private final Setting<SettingColor> monsterColor = sgColors.add(new ColorSetting.Builder()
+        .name("monster-color")
+        .description("Color for monster-category entities.")
+        .defaultValue(new SettingColor(255, 85, 85))
+        .visible(colorCoded::get)
+        .build()
+    );
+
+    private final Setting<SettingColor> animalColor = sgColors.add(new ColorSetting.Builder()
+        .name("animal-color")
+        .description("Color for animal-category entities.")
+        .defaultValue(new SettingColor(85, 255, 85))
+        .visible(colorCoded::get)
+        .build()
+    );
+
+    private final Setting<SettingColor> waterAnimalColor = sgColors.add(new ColorSetting.Builder()
+        .name("water-animal-color")
+        .description("Color for water-animal-category entities.")
+        .defaultValue(new SettingColor(85, 255, 255))
+        .visible(colorCoded::get)
+        .build()
+    );
+
+    private final Setting<SettingColor> ambientColor = sgColors.add(new ColorSetting.Builder()
+        .name("ambient-color")
+        .description("Color for ambient-category entities.")
+        .defaultValue(new SettingColor(85, 255, 85))
+        .visible(colorCoded::get)
+        .build()
+    );
+
+    private final Setting<SettingColor> miscColor = sgColors.add(new ColorSetting.Builder()
+        .name("misc-color")
+        .description("Color for misc-category entities.")
+        .defaultValue(new SettingColor(170, 170, 170))
+        .visible(colorCoded::get)
+        .build()
+    );
+
+    private final Setting<SettingColor> dropsColor = sgColors.add(new ColorSetting.Builder()
+        .name("drops-color")
+        .description("Color for dropped item lines.")
+        .defaultValue(new SettingColor(255, 255, 85))
+        .visible(colorCoded::get)
+        .build()
+    );
+
+    private final Setting<SettingColor> playerColor = sgColors.add(new ColorSetting.Builder()
+        .name("player-color")
+        .description("Color for player names.")
+        .defaultValue(new SettingColor(255, 255, 255))
+        .visible(colorCoded::get)
         .build()
     );
 
@@ -157,28 +210,10 @@ public class EntityListHud extends HudElement {
         .build()
     );
 
-    private final Setting<SortMode> itemSort = sgItems.add(new EnumSetting.Builder<SortMode>()
-        .name("item-sort")
-        .description("How item lines are sorted.")
-        .defaultValue(SortMode.Count)
-        .visible(showItems::get)
-        .build()
-    );
-
     private final Setting<Boolean> itemDistance = sgItems.add(new BoolSetting.Builder()
         .name("item-distance")
         .description("Shows distance to the nearest dropped item of each type.")
         .defaultValue(false)
-        .visible(showItems::get)
-        .build()
-    );
-
-    private final Setting<Integer> maxItems = sgItems.add(new IntSetting.Builder()
-        .name("max-items")
-        .description("The max number of regular item lines. Newly appeared types can temporarily add more lines.")
-        .defaultValue(15)
-        .min(1)
-        .sliderRange(1, 50)
         .visible(showItems::get)
         .build()
     );
@@ -197,26 +232,39 @@ public class EntityListHud extends HudElement {
         .name("entities")
         .description("Entity types to hide (blacklist) or show (whitelist).")
         .defaultValue(Set.of())
-        .filter(type -> type != null && type != EntityType.PLAYER && type != EntityType.ITEM)
+        .filter(type -> type != null
+            && !Registries.ENTITY_TYPE.getId(type).toString().equals("minecraft:player")
+            && !Registries.ENTITY_TYPE.getId(type).toString().equals("minecraft:item"))
         .visible(showEntities::get)
         .build()
     );
 
-    private final Setting<SortMode> entitySort = sgEntities.add(new EnumSetting.Builder<SortMode>()
-        .name("sort")
-        .description("How entity lines are sorted.")
-        .defaultValue(SortMode.Count)
-        .visible(showEntities::get)
+    // Animation
+
+    private final Setting<Boolean> animate = sgAnimation.add(new BoolSetting.Builder()
+        .name("animate")
+        .description("Slides and fades lines when they appear or disappear.")
+        .defaultValue(true)
         .build()
     );
 
-    private final Setting<Integer> maxEntities = sgEntities.add(new IntSetting.Builder()
-        .name("max-entities")
-        .description("The max number of regular entity lines. Newly appeared types can temporarily add more lines.")
-        .defaultValue(15)
-        .min(1)
-        .sliderRange(1, 50)
-        .visible(showEntities::get)
+    private final Setting<Integer> animationDuration = sgAnimation.add(new IntSetting.Builder()
+        .name("animation-duration")
+        .description("Animation duration in milliseconds.")
+        .defaultValue(250)
+        .min(50)
+        .sliderRange(50, 1000)
+        .visible(animate::get)
+        .build()
+    );
+
+    private final Setting<Double> slideDistance = sgAnimation.add(new DoubleSetting.Builder()
+        .name("slide-distance")
+        .description("Horizontal slide distance at 1x text scale.")
+        .defaultValue(16)
+        .min(0)
+        .sliderRange(0, 64)
+        .visible(animate::get)
         .build()
     );
 
@@ -256,14 +304,12 @@ public class EntityListHud extends HudElement {
         .build()
     );
 
-    private final List<Line> lines = new ArrayList<>();
+    private final List<Line> playerLines = new ArrayList<>();
+    private final List<Line> sectionTwoLines = new ArrayList<>();
+    private final List<Line> renderLines = new ArrayList<>();
+    private final Map<Object, AnimState> animations = new HashMap<>();
     private boolean placeholder;
-
-    private final Set<ItemKey> knownItemKeys = new HashSet<>();
-    private final Set<EntityType<?>> knownEntityTypes = new HashSet<>();
-    private final Set<ItemKey> highlightedItemKeys = new HashSet<>();
-    private final Set<EntityType<?>> highlightedEntityTypes = new HashSet<>();
-    private boolean newTrackingBaseline = true;
+    private boolean animationBaseline = true;
     private ClientWorld lastLevel;
 
     public EntityListHud() {
@@ -287,22 +333,68 @@ public class EntityListHud extends HudElement {
         double textHeight = renderer.textHeight(shadow, scale);
         double lineHeight = textHeight + 2;
 
-        lines.clear();
+        playerLines.clear();
+        sectionTwoLines.clear();
+        renderLines.clear();
         placeholder = false;
 
         if (!Utils.canUpdate()) {
+            animations.clear();
+            lastLevel = mc.world;
+            animationBaseline = true;
             showPlaceholder(renderer, scale, shadow, textHeight);
             return;
         }
 
-        updateNewTracking();
+        if (mc.world != lastLevel) {
+            lastLevel = mc.world;
+            animations.clear();
+            animationBaseline = true;
+        }
 
-        double maxWidth = 0;
+        if (!animate.get()) {
+            animations.clear();
+            animationBaseline = true;
+        }
+
+        long now = System.currentTimeMillis();
+        Set<Object> presentKeys = new HashSet<>();
+        Map<ItemKey, ItemCount> itemCounts = new HashMap<>();
+        Map<EntityType<?>, TypeCount> entityCounts = new HashMap<>();
+
+        for (Entity entity : mc.world.getEntities()) {
+            if (entity == null || entity.isRemoved()) continue;
+
+            if (entity instanceof ItemEntity itemEntity) {
+                ItemStack stack = itemEntity.getStack();
+                if (stack.isEmpty()) continue;
+
+                ItemKey key = new ItemKey(stack.getItem(), stack.getName().getString());
+                presentKeys.add(key);
+
+                if (showItems.get() && isItemVisible(key.item())) {
+                    ItemCount count = itemCounts.computeIfAbsent(key, k -> new ItemCount(key.name(), k));
+                    count.count += stack.getCount();
+                    count.nearestDistance = Math.min(count.nearestDistance, PlayerUtils.distanceToCamera(itemEntity));
+                }
+            } else if (!(entity instanceof PlayerEntity)) {
+                EntityType<?> type = entity.getType();
+                presentKeys.add(type);
+
+                if (showEntities.get() && isTypeVisible(type)) {
+                    TypeCount count = entityCounts.computeIfAbsent(type, t -> new TypeCount(EntityUtils.getName(entity), t));
+                    count.count++;
+                }
+            }
+        }
 
         if (showPlayers.get()) {
             List<AbstractClientPlayerEntity> players = new ArrayList<>(mc.world.getPlayers());
             players.removeIf(player -> player == null || player == mc.player || player.isRemoved());
-            players.sort(Comparator.comparingDouble(PlayerUtils::distanceToCamera));
+            players.sort(Comparator
+                .comparingDouble((AbstractClientPlayerEntity player) -> PlayerUtils.distanceToCamera(player))
+                .thenComparing(player -> player.getName().getString(), String.CASE_INSENSITIVE_ORDER)
+            );
 
             int shown = 0;
 
@@ -313,129 +405,103 @@ public class EntityListHud extends HudElement {
                 String health = formatHealth(player.getHealth());
                 String distance = formatDistance(PlayerUtils.distanceToCamera(player));
 
-                double width = renderer.textWidth(name, shadow, scale);
+                double nameWidth = renderer.textWidth(name, shadow, scale);
+                double width = nameWidth;
                 if (showHealth.get()) width += renderer.textWidth(" " + health, shadow, scale);
                 if (showDistance.get()) width += renderer.textWidth(" " + distance, shadow, scale);
 
-                lines.add(new PlayerLine(name, health, player.getHealth() / Math.max(1f, player.getMaxHealth()), distance, width));
-                maxWidth = Math.max(maxWidth, width);
+                playerLines.add(new PlayerLine(
+                    name,
+                    health,
+                    player.getHealth() / Math.max(1f, player.getMaxHealth()),
+                    distance,
+                    playerColor.get(),
+                    nameWidth,
+                    width
+                ));
+
                 shown++;
             }
         }
 
-        if (showItems.get()) {
-            Map<ItemKey, ItemCount> counts = new HashMap<>();
+        for (ItemCount count : itemCounts.values()) {
+            String distanceText = itemDistance.get() ? formatDistance(count.nearestDistance) : null;
+            double nameWidth = renderer.textWidth(count.name, shadow, scale);
+            double width = nameWidth + countWidth(renderer, shadow, scale, count.count);
+            if (distanceText != null) width += renderer.textWidth(" " + distanceText, shadow, scale);
 
-            for (Entity entity : mc.world.getEntities()) {
-                if (!(entity instanceof ItemEntity itemEntity) || itemEntity.isRemoved()) continue;
+            sectionTwoLines.add(new ItemLine(
+                count.name,
+                count.count,
+                distanceText,
+                count.key,
+                dropsColor.get(),
+                nameWidth,
+                width
+            ));
+        }
 
-                ItemStack stack = itemEntity.getStack();
-                if (stack.isEmpty()) continue;
+        for (TypeCount count : entityCounts.values()) {
+            double nameWidth = renderer.textWidth(count.name, shadow, scale);
+            double width = nameWidth + countWidth(renderer, shadow, scale, count.count);
 
-                Item item = stack.getItem();
-                if (!isItemVisible(item)) continue;
+            sectionTwoLines.add(new EntityLine(
+                count.name,
+                count.count,
+                count.type,
+                categoryColor(count.type),
+                nameWidth,
+                width
+            ));
+        }
 
-                String name = stack.getName().getString();
-                ItemKey key = new ItemKey(item, name);
-                ItemCount count = counts.computeIfAbsent(key, ignored -> new ItemCount(name, key));
-                count.count += stack.getCount();
-                count.nearestDistance = Math.min(count.nearestDistance, PlayerUtils.distanceToCamera(itemEntity));
+        sectionTwoLines.sort(Comparator
+            .comparingDouble((Line line) -> line.nameWidth).reversed()
+            .thenComparing(line -> line.name, String.CASE_INSENSITIVE_ORDER)
+            .thenComparing(line -> line.sortId)
+        );
+
+        if (sectionTwoLines.size() > maxLines.get()) {
+            sectionTwoLines.subList(maxLines.get(), sectionTwoLines.size()).clear();
+        }
+
+        if (animate.get()) {
+            updateAnimations(sectionTwoLines, presentKeys, renderer, shadow, scale, now);
+        }
+
+        renderLines.addAll(playerLines);
+
+        List<Line> sectionRender = new ArrayList<>(sectionTwoLines);
+        if (animate.get()) {
+            List<AnimState> ghosts = new ArrayList<>();
+
+            for (AnimState state : animations.values()) {
+                if (state.leaving) ghosts.add(state);
             }
 
-            List<ItemCount> sorted = new ArrayList<>(counts.values());
-            sorted.sort(switch (itemSort.get()) {
-                case Count -> Comparator.comparingInt(ItemCount::getCount).reversed()
-                    .thenComparing(count -> count.name, String.CASE_INSENSITIVE_ORDER);
-                case Distance -> Comparator.comparingDouble(count -> count.nearestDistance);
-                case Name -> Comparator.comparing(count -> count.name, String.CASE_INSENSITIVE_ORDER);
-            });
+            ghosts.sort(Comparator
+                .comparingInt((AnimState state) -> state.lastIndex)
+                .thenComparingLong(state -> state.leftAt)
+            );
 
-            List<ItemCount> display = new ArrayList<>();
-            int shown = 0;
-
-            for (ItemCount count : sorted) {
-                if (shown >= maxItems.get()) break;
-                display.add(count);
-                shown++;
-            }
-
-            // Newly appeared types are guaranteed to be visible even when they
-            // fall outside the normal line limit. They are appended at the end
-            // so the regular sort order stays intact.
-            if (highlightNew.get()) {
-                for (int i = shown; i < sorted.size(); i++) {
-                    ItemCount count = sorted.get(i);
-                    if (highlightedItemKeys.contains(count.key)) display.add(count);
-                }
-            }
-
-            for (ItemCount count : display) {
-                String countText = " x" + count.count;
-                String distanceText = itemDistance.get() ? " " + formatDistance(count.nearestDistance) : null;
-
-                double width = renderer.textWidth(count.name, shadow, scale) + renderer.textWidth(countText, shadow, scale);
-                if (distanceText != null) width += renderer.textWidth(distanceText, shadow, scale);
-
-                lines.add(new ItemLine(count.name, countText, distanceText, count.key, width));
-                maxWidth = Math.max(maxWidth, width);
+            for (AnimState ghost : ghosts) {
+                sectionRender.add(Math.min(ghost.lastIndex, sectionRender.size()), ghost.line);
             }
         }
 
-        if (showEntities.get()) {
-            Map<EntityType<?>, TypeCount> counts = new HashMap<>();
+        renderLines.addAll(sectionRender);
 
-            for (Entity entity : mc.world.getEntities()) {
-                if (entity == null || entity instanceof PlayerEntity || entity instanceof ItemEntity || entity.isRemoved()) continue;
-
-                EntityType<?> type = entity.getType();
-                if (!isTypeVisible(type)) continue;
-
-                TypeCount count = counts.computeIfAbsent(type, ignored -> new TypeCount(EntityUtils.getName(entity), type));
-                count.count++;
-                count.nearestDistance = Math.min(count.nearestDistance, PlayerUtils.distanceToCamera(entity));
-            }
-
-            List<TypeCount> sorted = new ArrayList<>(counts.values());
-            sorted.sort(switch (entitySort.get()) {
-                case Count -> Comparator.comparingInt(TypeCount::getCount).reversed()
-                    .thenComparing(count -> count.name, String.CASE_INSENSITIVE_ORDER);
-                case Distance -> Comparator.comparingDouble(count -> count.nearestDistance);
-                case Name -> Comparator.comparing(count -> count.name, String.CASE_INSENSITIVE_ORDER);
-            });
-
-            List<TypeCount> display = new ArrayList<>();
-            int shown = 0;
-
-            for (TypeCount count : sorted) {
-                if (shown >= maxEntities.get()) break;
-                display.add(count);
-                shown++;
-            }
-
-            if (highlightNew.get()) {
-                for (int i = shown; i < sorted.size(); i++) {
-                    TypeCount count = sorted.get(i);
-                    if (highlightedEntityTypes.contains(count.type)) display.add(count);
-                }
-            }
-
-            for (TypeCount count : display) {
-                String countText = " x" + count.count;
-                double width = renderer.textWidth(count.name, shadow, scale) + renderer.textWidth(countText, shadow, scale);
-
-                lines.add(new EntityLine(count.name, countText, count.type, width));
-                maxWidth = Math.max(maxWidth, width);
-            }
-        }
-
-        if (lines.isEmpty()) {
+        if (renderLines.isEmpty()) {
             if (isInEditor()) showPlaceholder(renderer, scale, shadow, textHeight);
             else setSize(0, 0);
 
             return;
         }
 
-        setSize(maxWidth, lines.size() * lineHeight - 2);
+        double maxWidth = 0;
+        for (Line line : renderLines) maxWidth = Math.max(maxWidth, line.width);
+
+        setSize(maxWidth, renderLines.size() * lineHeight - 2);
     }
 
     @Override
@@ -450,112 +516,220 @@ public class EntityListHud extends HudElement {
         double y = this.y + border.get();
 
         if (placeholder) {
-            renderer.text("Entity List", this.x + border.get() + alignX(renderer.textWidth("Entity List", shadow, scale), alignment.get()), y, secondaryColor.get(), shadow, scale);
+            double width = renderer.textWidth("Entity List", shadow, scale);
+            renderer.text(
+                "Entity List",
+                this.x + border.get() + alignX(width, alignment.get()),
+                y,
+                textColor(PLACEHOLDER_COLOR, 1),
+                shadow,
+                scale
+            );
             return;
         }
 
-        boolean highlightEnabled = highlightNew.get();
-        Color highlight = highlightColor.get();
+        long now = System.currentTimeMillis();
+        int duration = Math.max(1, animationDuration.get());
+        boolean animateLines = animate.get();
 
-        for (Line line : lines) {
-            double x = this.x + border.get() + alignX(line.width, alignment.get());
+        for (Line line : renderLines) {
+            AnimState state = line.key == null ? null : animations.get(line.key);
+            double alpha = 1;
+            double offset = 0;
+
+            if (animateLines && state != null) {
+                if (state.leaving) {
+                    double t = clamp((now - state.leftAt) / (double) duration);
+                    double eased = easeInCubic(t);
+                    alpha = 1 - eased;
+                    offset = slideOffset(eased, scale);
+                } else {
+                    double t = clamp((now - state.enteredAt) / (double) duration);
+                    double eased = easeOutCubic(t);
+                    alpha = eased;
+                    offset = slideOffset(1 - eased, scale);
+                }
+            }
+
+            double x = this.x + border.get() + alignX(line.width, alignment.get()) + offset;
 
             if (line instanceof PlayerLine playerLine) {
-                x = renderer.text(playerLine.name, x, y, primaryColor.get(), shadow, scale);
-                if (showHealth.get()) x = renderer.text(" " + playerLine.health, x, y, healthColor(playerLine.healthRatio), shadow, scale);
-                if (showDistance.get()) renderer.text(" " + playerLine.distance, x, y, secondaryColor.get(), shadow, scale);
+                x = renderer.text(playerLine.name, x, y, textColor(playerLine.nameColor, alpha), shadow, scale);
+                if (showHealth.get()) {
+                    x = renderer.text(" " + playerLine.health, x, y, textColor(healthColor(playerLine.healthRatio), alpha), shadow, scale);
+                }
+                if (showDistance.get()) {
+                    renderer.text(" " + playerLine.distance, x, y, textColor(DISTANCE_COLOR, alpha), shadow, scale);
+                }
             } else if (line instanceof ItemLine itemLine) {
-                boolean highlighted = highlightEnabled && highlightedItemKeys.contains(itemLine.key);
-                Color nameColor = highlighted ? highlight : primaryColor.get();
-                Color valueColor = highlighted ? highlight : secondaryColor.get();
+                x = renderer.text(itemLine.name, x, y, textColor(itemLine.itemColor, alpha), shadow, scale);
+                x = renderer.text(" [", x, y, textColor(BRACKET_COLOR, alpha), shadow, scale);
+                x = renderer.text("x" + itemLine.count, x, y, textColor(COUNT_COLOR, alpha), shadow, scale);
+                x = renderer.text("]", x, y, textColor(BRACKET_COLOR, alpha), shadow, scale);
 
-                x = renderer.text(itemLine.name, x, y, nameColor, shadow, scale);
-                x = renderer.text(itemLine.countText, x, y, valueColor, shadow, scale);
-                if (itemLine.distanceText != null) renderer.text(itemLine.distanceText, x, y, valueColor, shadow, scale);
+                if (itemLine.distanceText != null) {
+                    renderer.text(" " + itemLine.distanceText, x, y, textColor(DISTANCE_COLOR, alpha), shadow, scale);
+                }
             } else if (line instanceof EntityLine entityLine) {
-                boolean highlighted = highlightEnabled && highlightedEntityTypes.contains(entityLine.type);
-                Color nameColor = highlighted ? highlight : primaryColor.get();
-                Color valueColor = highlighted ? highlight : secondaryColor.get();
-
-                x = renderer.text(entityLine.name, x, y, nameColor, shadow, scale);
-                renderer.text(entityLine.countText, x, y, valueColor, shadow, scale);
+                x = renderer.text(entityLine.name, x, y, textColor(entityLine.nameColor, alpha), shadow, scale);
+                x = renderer.text(" [", x, y, textColor(BRACKET_COLOR, alpha), shadow, scale);
+                x = renderer.text("x" + entityLine.count, x, y, textColor(COUNT_COLOR, alpha), shadow, scale);
+                renderer.text("]", x, y, textColor(BRACKET_COLOR, alpha), shadow, scale);
             }
 
             y += renderer.textHeight(shadow, scale) + 2;
         }
     }
 
+    private void updateAnimations(List<Line> active, Set<Object> presentKeys, HudRenderer renderer, boolean shadow, double scale, long now) {
+        int duration = Math.max(1, animationDuration.get());
+        Set<Object> activeKeys = new HashSet<>();
+
+        for (int i = 0; i < active.size(); i++) {
+            Line line = active.get(i);
+            activeKeys.add(line.key);
+
+            AnimState state = animations.get(line.key);
+            if (state == null) {
+                state = new AnimState(line.key, line, now, i);
+                animations.put(line.key, state);
+            } else {
+                if (state.leaving) {
+                    state.leaving = false;
+                    state.enteredAt = now;
+                }
+
+                state.line = line;
+                state.lastIndex = i;
+            }
+        }
+
+        if (animationBaseline) {
+            for (AnimState state : animations.values()) {
+                state.enteredAt = now - duration;
+                state.leaving = false;
+            }
+
+            animationBaseline = false;
+        }
+
+        List<Object> remove = new ArrayList<>();
+
+        for (AnimState state : animations.values()) {
+            if (activeKeys.contains(state.key)) continue;
+
+            if (state.leaving) {
+                if (now - state.leftAt >= duration) remove.add(state.key);
+            } else if (presentKeys.contains(state.key)) {
+                // Still exists, but is hidden by a filter or the line limit.
+                // Do not play an exit animation or show [x0] in this case.
+                remove.add(state.key);
+            } else {
+                state.line = toExitLine(state.line, renderer, shadow, scale);
+                state.leaving = true;
+                state.leftAt = now;
+            }
+        }
+
+        for (Object key : remove) animations.remove(key);
+    }
+
+    private Line toExitLine(Line line, HudRenderer renderer, boolean shadow, double scale) {
+        if (line instanceof ItemLine itemLine) {
+            double nameWidth = renderer.textWidth(itemLine.name, shadow, scale);
+            double width = nameWidth + countWidth(renderer, shadow, scale, 0);
+
+            return new ItemLine(
+                itemLine.name,
+                0,
+                null,
+                itemLine.itemKey,
+                itemLine.itemColor,
+                nameWidth,
+                width
+            );
+        }
+
+        if (line instanceof EntityLine entityLine) {
+            double nameWidth = renderer.textWidth(entityLine.name, shadow, scale);
+            double width = nameWidth + countWidth(renderer, shadow, scale, 0);
+
+            return new EntityLine(
+                entityLine.name,
+                0,
+                entityLine.type,
+                entityLine.nameColor,
+                nameWidth,
+                width
+            );
+        }
+
+        return line;
+    }
+
+    private Color categoryColor(EntityType<?> type) {
+        return switch (type.getSpawnGroup()) {
+            case MONSTER -> monsterColor.get();
+            case CREATURE -> animalColor.get();
+            case WATER_AMBIENT, WATER_CREATURE, UNDERGROUND_WATER_CREATURE, AXOLOTLS -> waterAnimalColor.get();
+            case AMBIENT -> ambientColor.get();
+            default -> miscColor.get();
+        };
+    }
+
+    private Color textColor(Color base, double alpha) {
+        return withAlpha(colorCoded.get() ? base : Color.WHITE, alpha);
+    }
+
+    private static Color withAlpha(Color base, double alpha) {
+        if (alpha >= 0.999) return base;
+
+        Color color = new Color(base);
+        color.a = (int) Math.max(0, Math.min(255, Math.round(base.a * alpha)));
+
+        return color;
+    }
+
+    private double slideOffset(double amount, double scale) {
+        Alignment effective = effectiveAlignment();
+        if (effective == Alignment.Center) return 0;
+
+        double distance = slideDistance.get() * scale;
+        return (effective == Alignment.Left ? -distance : distance) * amount;
+    }
+
+    private Alignment effectiveAlignment() {
+        Alignment current = alignment.get();
+        if (current != Alignment.Auto) return current;
+
+        return switch (box.xAnchor) {
+            case Left -> Alignment.Left;
+            case Center -> Alignment.Center;
+            case Right -> Alignment.Right;
+        };
+    }
+
+    private static double countWidth(HudRenderer renderer, boolean shadow, double scale, int count) {
+        return renderer.textWidth(" [", shadow, scale)
+            + renderer.textWidth("x" + count, shadow, scale)
+            + renderer.textWidth("]", shadow, scale);
+    }
+
+    private static double clamp(double value) {
+        return Math.max(0, Math.min(1, value));
+    }
+
+    private static double easeOutCubic(double value) {
+        return 1 - Math.pow(1 - value, 3);
+    }
+
+    private static double easeInCubic(double value) {
+        return value * value * value;
+    }
+
     private void showPlaceholder(HudRenderer renderer, double scale, boolean shadow, double textHeight) {
         placeholder = true;
         setSize(renderer.textWidth("Entity List", shadow, scale), textHeight);
-    }
-
-    /**
-     * Detects new item keys / entity types in the loaded range.
-     * A new type line highlights; count changes of an already present key do not.
-     * The first tick after a world change seeds the known sets without highlighting.
-     * Players are intentionally not tracked.
-     */
-    private void updateNewTracking() {
-        if (mc.world != lastLevel) {
-            lastLevel = mc.world;
-            knownItemKeys.clear();
-            knownEntityTypes.clear();
-            highlightedItemKeys.clear();
-            highlightedEntityTypes.clear();
-            newTrackingBaseline = true;
-        }
-
-        Set<ItemKey> currentItemKeys = new HashSet<>();
-        Set<EntityType<?>> currentEntityTypes = new HashSet<>();
-
-        for (Entity entity : mc.world.getEntities()) {
-            if (entity == null || entity instanceof PlayerEntity || entity.isRemoved()) continue;
-
-            if (entity instanceof ItemEntity itemEntity) {
-                ItemStack stack = itemEntity.getStack();
-                if (stack.isEmpty()) continue;
-
-                currentItemKeys.add(new ItemKey(stack.getItem(), stack.getName().getString()));
-            } else {
-                currentEntityTypes.add(entity.getType());
-            }
-        }
-
-        if (newTrackingBaseline) {
-            knownItemKeys.clear();
-            knownItemKeys.addAll(currentItemKeys);
-            knownEntityTypes.clear();
-            knownEntityTypes.addAll(currentEntityTypes);
-            newTrackingBaseline = false;
-            return;
-        }
-
-        Set<ItemKey> newItemKeys = new HashSet<>();
-        for (ItemKey key : currentItemKeys) {
-            if (!knownItemKeys.contains(key) && showItems.get() && isItemVisible(key.item())) {
-                newItemKeys.add(key);
-            }
-        }
-
-        Set<EntityType<?>> newEntityTypes = new HashSet<>();
-        for (EntityType<?> type : currentEntityTypes) {
-            if (!knownEntityTypes.contains(type) && showEntities.get() && isTypeVisible(type)) {
-                newEntityTypes.add(type);
-            }
-        }
-
-        if (!newItemKeys.isEmpty() || !newEntityTypes.isEmpty()) {
-            highlightedItemKeys.clear();
-            highlightedItemKeys.addAll(newItemKeys);
-            highlightedEntityTypes.clear();
-            highlightedEntityTypes.addAll(newEntityTypes);
-        }
-
-        knownItemKeys.clear();
-        knownItemKeys.addAll(currentItemKeys);
-        knownEntityTypes.clear();
-        knownEntityTypes.addAll(currentEntityTypes);
     }
 
     private boolean isTypeVisible(EntityType<?> type) {
@@ -591,60 +765,78 @@ public class EntityListHud extends HudElement {
         Whitelist
     }
 
-    public enum SortMode {
-        Count,
-        Distance,
-        Name
-    }
-
     private abstract static class Line {
+        final String name;
+        final double nameWidth;
         final double width;
+        final Object key;
+        final String sortId;
 
-        private Line(double width) {
+        private Line(String name, double nameWidth, double width, Object key, String sortId) {
+            this.name = name;
+            this.nameWidth = nameWidth;
             this.width = width;
+            this.key = key;
+            this.sortId = sortId;
         }
     }
 
     private static final class PlayerLine extends Line {
-        final String name;
         final String health;
         final double healthRatio;
         final String distance;
+        final Color nameColor;
 
-        private PlayerLine(String name, String health, double healthRatio, String distance, double width) {
-            super(width);
-            this.name = name;
+        private PlayerLine(String name, String health, double healthRatio, String distance, Color nameColor, double nameWidth, double width) {
+            super(name, nameWidth, width, null, "player:" + name);
             this.health = health;
             this.healthRatio = healthRatio;
             this.distance = distance;
+            this.nameColor = nameColor;
         }
     }
 
     private static final class EntityLine extends Line {
-        final String name;
-        final String countText;
+        final int count;
         final EntityType<?> type;
+        final Color nameColor;
 
-        private EntityLine(String name, String countText, EntityType<?> type, double width) {
-            super(width);
-            this.name = name;
-            this.countText = countText;
+        private EntityLine(String name, int count, EntityType<?> type, Color nameColor, double nameWidth, double width) {
+            super(name, nameWidth, width, type, "entity:" + Registries.ENTITY_TYPE.getId(type));
+            this.count = count;
             this.type = type;
+            this.nameColor = nameColor;
         }
     }
 
     private static final class ItemLine extends Line {
-        final String name;
-        final String countText;
+        final int count;
         final String distanceText;
-        final ItemKey key;
+        final ItemKey itemKey;
+        final Color itemColor;
 
-        private ItemLine(String name, String countText, String distanceText, ItemKey key, double width) {
-            super(width);
-            this.name = name;
-            this.countText = countText;
+        private ItemLine(String name, int count, String distanceText, ItemKey itemKey, Color itemColor, double nameWidth, double width) {
+            super(name, nameWidth, width, itemKey, "item:" + Registries.ITEM.getId(itemKey.item()) + "|" + name);
+            this.count = count;
             this.distanceText = distanceText;
+            this.itemKey = itemKey;
+            this.itemColor = itemColor;
+        }
+    }
+
+    private static final class AnimState {
+        final Object key;
+        Line line;
+        long enteredAt;
+        long leftAt;
+        boolean leaving;
+        int lastIndex;
+
+        private AnimState(Object key, Line line, long now, int lastIndex) {
             this.key = key;
+            this.line = line;
+            this.enteredAt = now;
+            this.lastIndex = lastIndex;
         }
     }
 
@@ -652,15 +844,10 @@ public class EntityListHud extends HudElement {
         final String name;
         final EntityType<?> type;
         int count;
-        double nearestDistance = Double.MAX_VALUE;
 
         private TypeCount(String name, EntityType<?> type) {
             this.name = name;
             this.type = type;
-        }
-
-        private int getCount() {
-            return count;
         }
     }
 
@@ -675,10 +862,6 @@ public class EntityListHud extends HudElement {
         private ItemCount(String name, ItemKey key) {
             this.name = name;
             this.key = key;
-        }
-
-        private int getCount() {
-            return count;
         }
     }
 }
