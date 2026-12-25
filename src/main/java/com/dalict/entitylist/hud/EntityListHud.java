@@ -40,6 +40,7 @@ public class EntityListHud extends HudElement {
     private static final Color COUNT_COLOR = new Color(255, 255, 255);
     private static final Color DISTANCE_COLOR = new Color(170, 170, 170);
     private static final Color PLACEHOLDER_COLOR = new Color(170, 170, 170);
+    private static final double ANIMATION_OUTSIDE_GAP = 2;
 
     private final SettingGroup sgGeneral = settings.getDefaultGroup();
     private final SettingGroup sgColors = settings.createGroup("Colors");
@@ -291,7 +292,7 @@ public class EntityListHud extends HudElement {
 
     private final Setting<Boolean> animate = sgAnimation.add(new BoolSetting.Builder()
         .name("animate")
-        .description("Slides and fades lines when they appear or disappear.")
+        .description("Slides lines outside the HUD when they appear or disappear.")
         .defaultValue(true)
         .visible(() -> effectiveAlignment() != Alignment.Center)
         .build()
@@ -303,16 +304,6 @@ public class EntityListHud extends HudElement {
         .defaultValue(500)
         .min(50)
         .sliderRange(50, 1000)
-        .visible(() -> animate.get() && effectiveAlignment() != Alignment.Center)
-        .build()
-    );
-
-    private final Setting<Double> slideDistance = sgAnimation.add(new DoubleSetting.Builder()
-        .name("slide-distance")
-        .description("Horizontal slide distance at 1x text scale.")
-        .defaultValue(16)
-        .min(0)
-        .sliderRange(0, 64)
         .visible(() -> animate.get() && effectiveAlignment() != Alignment.Center)
         .build()
     );
@@ -721,7 +712,6 @@ public class EntityListHud extends HudElement {
         double lineHeight = renderer.textHeight(shadow, scale) + 2;
 
         for (Line line : renderLines) {
-            double alpha = 1;
             double offset = 0;
 
             if (animationsEnabled) {
@@ -729,8 +719,7 @@ public class EntityListHud extends HudElement {
                 if (anim != null) {
                     double hidden = currentHidden(anim, now, duration);
                     double eased = easeInCubic(hidden);
-                    alpha = 1 - eased;
-                    offset = slideOffset(eased, scale);
+                    offset = slideOffset(eased, line);
                 }
             }
 
@@ -738,7 +727,7 @@ public class EntityListHud extends HudElement {
 
             if (align == Alignment.Right && line.countLine && line.exiting && line.segs.size() >= 2) {
                 Seg nameSeg = line.segs.get(0);
-                renderer.text(nameSeg.text(), slotX, y, textColor(nameSeg.color(), alpha), shadow, scale);
+                renderer.text(nameSeg.text(), slotX, y, textColor(nameSeg.color(), 1), shadow, scale);
 
                 double countWidth = 0;
                 for (int i = 1; i < line.segs.size(); i++) {
@@ -748,12 +737,12 @@ public class EntityListHud extends HudElement {
                 double countX = slotX + line.slotWidth - countWidth;
                 for (int i = 1; i < line.segs.size(); i++) {
                     Seg seg = line.segs.get(i);
-                    countX = renderer.text(seg.text(), countX, y, textColor(seg.color(), alpha), shadow, scale);
+                    countX = renderer.text(seg.text(), countX, y, textColor(seg.color(), 1), shadow, scale);
                 }
             } else {
                 double cursor = slotX;
                 for (Seg seg : line.segs) {
-                    cursor = renderer.text(seg.text(), cursor, y, textColor(seg.color(), alpha), shadow, scale);
+                    cursor = renderer.text(seg.text(), cursor, y, textColor(seg.color(), 1), shadow, scale);
                 }
             }
 
@@ -822,11 +811,11 @@ public class EntityListHud extends HudElement {
         return color;
     }
 
-    private double slideOffset(double amount, double scale) {
+    private double slideOffset(double amount, Line line) {
         Alignment effective = effectiveAlignment();
         if (effective == Alignment.Center) return 0;
 
-        double distance = slideDistance.get() * scale;
+        double distance = border.get() + line.slotWidth + ANIMATION_OUTSIDE_GAP;
         return (effective == Alignment.Left ? -distance : distance) * amount;
     }
 
