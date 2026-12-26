@@ -26,25 +26,6 @@ Entity List 是一个非常轻量的 Meteor Client HUD 附加模组。它把附�
 
 ---
 
-## 兼容性与版本
-
-- 根目录当前版本为 **2.0.0**，提供构建：**1.21.1、1.21.4、1.21.8、1.21.11、26.1.2、26.2、26.3、26.4、26.4.1**。
-- 根目录源码面向 26.x（Loom 非混淆工程，Mojang 命名）；`1.21.x/` 是独立的 Yarn 工程（1.21.4 / 1.21.8 / 1.21.11）；`1.21.1/` 是 1.21.1 专用的旧版 Meteor 0.5.8 Yarn 工程。
-- `use-display-name` 只在 Nametags 提供该选项的版本存在：**1.21.11 和 26.x**；1.21.1、1.21.4、1.21.8 不提供该设置。
-- 1.3.0 的旧构建与资产继续保留；当前 2.0.0 构建覆盖上述版本。
-- 请使用与你的 Minecraft 版本对应的 Meteor Client、Fabric Loader 和 Java 运行环境；具体支持版本以 Meteor Client 官方发布为准。
-- 构建和版本适配通过 `gradle.properties` 管理，不需要修改本 README。README 只描述功能与使用方式，只有新增功能或设置项时才需要更新。
-
-## 版本保留策略
-
-- 每个版本使用独立 tag / Release；旧 tag、旧 Release 和旧附件不会被删除或覆盖。
-- 每次发布新版本时，旧版本的 jar、校验文件和 Release 继续保留。
-- 1.3.0 Release 同时包含 1.21.x 和 26.x 资产；旧版本的资产继续保留。
-
-## 安装
-
-把 `meteor-entity-list-<模组版本>-fabric-<MC版本>.jar`（或 `meteor-entity-list-*.jar`）放进 `mods/` 目录，与 `meteor-client` 的 jar 并存即可。
-
 ## 使用
 
 1. 进入游戏，打开 Meteor 的 HUD 编辑器（顶部 HUD → Edit）。
@@ -181,28 +162,10 @@ Entity List 是一个非常轻量的 Meteor Client HUD 附加模组。它把附�
 名字 x10
 ```
 
-- `x10`：使用 `count-color`（默认白色）；不再显示方括号
+- `x10`：使用 `count-color`（默认白色）
 - 名字：对应分类颜色
 - 掉落物距离：灰色
 - 玩家没有 `xN`，格式为 Nametags 风格的 `[Gamemode] 名字 血量 [Ping] 距离`。玩家名使用 `name-color`（以及好友/队伍颜色），血量按比例显示红/橙/绿，Ping 使用 `ping-color`，游戏模式使用 `gamemode-color`，距离按 `distance-color-mode` 使用渐变或 `distance-color`；`color-coded` 关闭时所有文字变为白色。
-
-### 出现 / 消失
-
-- 动画逻辑与 Entity List HUD 一致：只有真正的行/数量条目新增或退场才播放动画；数量变化、开关或筛选变化不会误触发退场动画。
-- 动画只做水平平移，不做透明度淡化。水平平移距离不再由 `slide-distance` 控制，而是整行宽度 + 留白 + 外侧约 2px 的间隙；行先完整移到 HUD 外缘之外，再直接消失。
-- **掉落物/实体真实归零或从世界移除**时，该行先变为 `名字 x0`（保留旧宽度槽位），然后水平平移出 HUD 外缘并直接消失。
-- 退场到一半的条目重新出现时，会从当前进度沿原路径反向恢复，而不是从零重新开始。
-- 玩家行和普通数量行都参与出现/消失动画；新行从 HUD 外缘外侧约 2px 处出现并平移归位；退场行（幽灵行）和存活行按同样的排序混排，并在滑出结束前占住原槽位。
-- `x0` 退场行不显示掉落物距离。
-- 因筛选、`show-items` / `show-entities` / `show-players` 开关、`ignore-*` 或 `culling` 被隐藏但对象仍在世界中的行，不播放退场动画，直接移除；重新显示时立即出现，不播放滑入。
-- 退场行在动画结束前会占住原来的槽位，下面的行不会提前顶上来；动画结束后下方行瞬间上移。没有垂直收紧动画。
-- 入场行从第一帧就占住自己的行，不会和其他行重叠。
-- 居中对齐（`alignment = Center`，或 `Auto` 且锚点在中间）时完全禁用所有动画：没有平移、没有幽灵行，行立即出现或消失；设置面板中的整个 **Animation** 组也会隐藏，切回其他对齐方式后恢复显示。
-- 入退场水平平移会短暂移到 HUD 框外；不做逐行裁剪。
-
-### 高亮
-
-1.3.0 移除了 `highlight-new` / `highlight-color` 和整套新类型高亮逻辑。新出现的类型不再变黄；掉落物本身使用黄色的 `drops-color`。
 
 ### 数据来源
 
@@ -210,40 +173,6 @@ Entity List 是一个非常轻量的 Meteor Client HUD 附加模组。它把附�
 - **实体**：来自 `mc.level.entitiesForRendering()`，按实体类型聚合，使用客户端本地化名称。
 - **玩家**：来自 `mc.level.players()`（1.21.x 为 `mc.world.getPlayers()`），单独显示，不计入实体数量；显示内容与 Nametags 一致，忽略自己/好友/机器人按 Nametags 规则过滤。
 - 设置保存在 Meteor 的 HUD 配置里，退出重进仍然保留。
-
----
-
-## 构建
-
-```bash
-./gradlew build
-```
-
-产物：`build/libs/meteor-entity-list-<模组版本>-fabric-<MC版本>.jar`
-
-根目录 26.x 可通过 Gradle 属性切换目标版本；26.4 / 26.4.1 需要 Loom 1.19.7 和 Fabric Loader 0.20.1（26.4 使用 Meteor 26.4.1-SNAPSHOT 编译）：
-
-```bash
-./gradlew build -Pminecraft_version=26.4.1 -Ploom_version=1.19.7 -Ploader_version=0.20.1
-./gradlew build -Pminecraft_version=26.4 -Ploom_version=1.19.7 -Ploader_version=0.20.1 -Pmeteor_version=26.4.1-SNAPSHOT
-```
-
-1.21.x 子工程独立构建（1.21.4 / 1.21.8 / 1.21.11，使用 Yarn 映射）：
-
-```bash
-cd 1.21.x
-./gradlew build -Pminecraft_version=1.21.11 -Pyarn_mappings=1.21.11+build.6 -Pmeteor_version=1.21.11-SNAPSHOT
-```
-
-1.21.1 使用单独的旧版 Yarn 工程（Meteor 0.5.8）：
-
-```bash
-cd 1.21.1
-./gradlew build
-```
-
-> 根目录工程与 Meteor 源码一致，使用 Loom 的非混淆模式（Mojang 命名，无 remap 步骤）；`1.21.x/` 和 `1.21.1/` 使用标准 Yarn 映射。
-> Gradle wrapper 默认指向华为云镜像；如网络可直连 Gradle 官网，可自行调整 wrapper 配置。
 
 ---
 
