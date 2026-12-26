@@ -1,6 +1,7 @@
 package com.dalict.entitylist.hud;
 
 import meteordevelopment.meteorclient.settings.*;
+import meteordevelopment.meteorclient.systems.friends.Friends;
 import meteordevelopment.meteorclient.systems.hud.*;
 import meteordevelopment.meteorclient.systems.modules.Modules;
 import meteordevelopment.meteorclient.systems.modules.player.NameProtect;
@@ -37,7 +38,6 @@ public class EntityListHud extends HudElement {
     private static final Color HEALTH_LOW = new Color(255, 25, 25);
     private static final Color HEALTH_MEDIUM = new Color(255, 105, 25);
     private static final Color HEALTH_HIGH = new Color(25, 252, 25);
-    private static final Color COUNT_COLOR = new Color(255, 255, 255);
     private static final Color DISTANCE_COLOR = new Color(170, 170, 170);
     private static final Color PLACEHOLDER_COLOR = new Color(170, 170, 170);
     private static final double ANIMATION_OUTSIDE_GAP = 2;
@@ -78,6 +78,33 @@ public class EntityListHud extends HudElement {
         .name("sort-mode")
         .description("Default shows players on top and longest names first. Reverse puts longest names and players at the bottom.")
         .defaultValue(SortMode.Default)
+        .build()
+    );
+
+    private final Setting<Boolean> culling = sgGeneral.add(new BoolSetting.Builder()
+        .name("culling")
+        .description("Only render a certain number of nametags at a certain distance.")
+        .defaultValue(false)
+        .build()
+    );
+
+    private final Setting<Double> maxCullRange = sgGeneral.add(new DoubleSetting.Builder()
+        .name("culling-range")
+        .description("Only render nametags within this distance of your player.")
+        .defaultValue(20)
+        .min(0)
+        .sliderMax(200)
+        .visible(culling::get)
+        .build()
+    );
+
+    private final Setting<Integer> maxCullCount = sgGeneral.add(new IntSetting.Builder()
+        .name("culling-count")
+        .description("Only render this many nametags.")
+        .defaultValue(50)
+        .min(1)
+        .sliderRange(1, 100)
+        .visible(culling::get)
         .build()
     );
 
@@ -159,7 +186,39 @@ public class EntityListHud extends HudElement {
         .build()
     );
 
+    private final Setting<SettingColor> countColor = sgColors.add(new ColorSetting.Builder()
+        .name("count-color")
+        .description("Color for item and entity counts.")
+        .defaultValue(new SettingColor(255, 255, 255))
+        .visible(colorCoded::get)
+        .build()
+    );
+
     // Players (copied from Meteor Nametags)
+
+    private final Setting<Boolean> ignoreSelf = sgPlayers.add(new BoolSetting.Builder()
+        .name("ignore-self")
+        .description("Ignore yourself when in third person or freecam.")
+        .defaultValue(true)
+        .visible(showPlayers::get)
+        .build()
+    );
+
+    private final Setting<Boolean> ignoreFriends = sgPlayers.add(new BoolSetting.Builder()
+        .name("ignore-friends")
+        .description("Ignore rendering nametags for friends.")
+        .defaultValue(false)
+        .visible(showPlayers::get)
+        .build()
+    );
+
+    private final Setting<Boolean> ignoreBots = sgPlayers.add(new BoolSetting.Builder()
+        .name("ignore-bots")
+        .description("Only render non-bot nametags.")
+        .defaultValue(true)
+        .visible(showPlayers::get)
+        .build()
+    );
 
     private final Setting<Boolean> displayHealth = sgPlayers.add(new BoolSetting.Builder()
         .name("health")
@@ -356,12 +415,13 @@ public class EntityListHud extends HudElement {
         final String sortName;
         final String sortId;
         final double playerDistance;
+        final double cullDistanceSq;
         final boolean player;
         final boolean countLine;
         final boolean exiting;
 
         private Line(Object key, List<Seg> segs, double width, double slotWidth, double nameWidth,
-                     String sortName, String sortId, double playerDistance,
+                     String sortName, String sortId, double playerDistance, double cullDistanceSq,
                      boolean player, boolean countLine, boolean exiting) {
             this.key = key;
             this.segs = segs;
@@ -371,6 +431,7 @@ public class EntityListHud extends HudElement {
             this.sortName = sortName;
             this.sortId = sortId;
             this.playerDistance = playerDistance;
+            this.cullDistanceSq = cullDistanceSq;
             this.player = player;
             this.countLine = countLine;
             this.exiting = exiting;
@@ -437,6 +498,11 @@ public class EntityListHud extends HudElement {
         Map<ItemKey, ItemCount> itemCounts = new HashMap<>();
         Map<EntityType<?>, TypeCount> entityCounts = new HashMap<>();
 
+        boolean cull = culling.get();
+        double cullRangeSq = maxCullRange.get() * maxCullRange.get();
+        boolean freecamNotActive = !Modules.get().isActive(Freecam.class);
+        boolean firstPerson = mc.options.getCameraType().isFirstPerson();
+
         for (Entity entity : mc.level.entitiesForRendering()) {
             if (entity == null || entity.isRemoved()) continue;
 
@@ -447,32 +513,46 @@ public class EntityListHud extends HudElement {
                 ItemKey key = new ItemKey(stack.getItem(), stack.getHoverName().getString());
                 presentKeys.add(key);
 
-                if (showItems.get() && isItemVisible(key.item())) {
+                if (showItems.get() && isItemVisible(key.item()) && (!cull || isWithinCullRange(itemEntity, cullRangeSq))) {
                     ItemCount count = itemCounts.computeIfAbsent(key, k -> new ItemCount(key.name(), k));
                     count.count += stack.getCount();
-                    count.nearestDistance = Math.min(count.nearestDistance, PlayerUtils.distanceToCamera(itemEntity));
+                    if (itemDistance.get()) {
+                        count.nearestDistance = Math.min(count.nearestDistance, PlayerUtils.distanceToCamera(itemEntity));
+                    }
+                    if (cull) {
+                        count.nearestCullDistanceSq = Math.min(count.nearestCullDistanceSq, cullDistanceSq(itemEntity));
+                    }
                 }
             } else if (!(entity instanceof Player)) {
                 EntityType<?> type = entity.getType();
                 presentKeys.add(type);
 
-                if (showEntities.get() && isTypeVisible(type)) {
+                if (showEntities.get() && isTypeVisible(type) && (!cull || isWithinCullRange(entity, cullRangeSq))) {
                     TypeCount count = entityCounts.computeIfAbsent(type, t -> new TypeCount(EntityUtils.getName(entity), t));
                     count.count++;
+                    if (cull) {
+                        count.nearestCullDistanceSq = Math.min(count.nearestCullDistanceSq, cullDistanceSq(entity));
+                    }
                 }
             }
         }
 
         if (mc.level != null) {
             List<AbstractClientPlayer> players = new ArrayList<>(mc.level.players());
-            players.removeIf(player -> player == null || player == mc.player || player.isRemoved());
 
             for (AbstractClientPlayer player : players) {
+                if (player == null || player.isRemoved()) continue;
+
                 String key = "player:" + player.getUUID();
                 presentKeys.add(key);
-                if (showPlayers.get()) {
-                    playerLines.add(buildPlayerLine(player, key, renderer, shadow, scale));
-                }
+
+                if (!showPlayers.get()) continue;
+                if ((ignoreSelf.get() || (freecamNotActive && firstPerson)) && player == mc.player) continue;
+                if (ignoreBots.get() && EntityUtils.getGameMode(player) == null) continue;
+                if (ignoreFriends.get() && Friends.get().isFriend(player)) continue;
+                if (cull && !isWithinCullRange(player, cullRangeSq)) continue;
+
+                playerLines.add(buildPlayerLine(player, key, renderer, shadow, scale));
             }
         }
 
@@ -482,7 +562,7 @@ public class EntityListHud extends HudElement {
 
             List<Seg> segs = new ArrayList<>(4);
             segs.add(new Seg(count.name, copyColor(dropsColor.get())));
-            segs.add(new Seg(" x" + count.count, copyColor(COUNT_COLOR)));
+            segs.add(new Seg(" x" + count.count, copyColor(countColor.get())));
             if (distanceText != null) {
                 segs.add(new Seg(" " + distanceText, copyColor(DISTANCE_COLOR)));
             }
@@ -490,7 +570,8 @@ public class EntityListHud extends HudElement {
             double nameWidth = renderer.textWidth(count.name, shadow, scale);
             double width = textWidth(renderer, segs, shadow, scale);
             sectionLines.add(new Line(count.key, segs, width, width, nameWidth, count.name,
-                "item:" + itemId + "|" + count.name, 0, false, true, false));
+                "item:" + itemId + "|" + count.name, 0, cull ? count.nearestCullDistanceSq : 0,
+                false, true, false));
         }
 
         for (TypeCount count : entityCounts.values()) {
@@ -498,12 +579,32 @@ public class EntityListHud extends HudElement {
 
             List<Seg> segs = new ArrayList<>(4);
             segs.add(new Seg(count.name, copyColor(categoryColor(count.type))));
-            segs.add(new Seg(" x" + count.count, copyColor(COUNT_COLOR)));
+            segs.add(new Seg(" x" + count.count, copyColor(countColor.get())));
 
             double nameWidth = renderer.textWidth(count.name, shadow, scale);
             double width = textWidth(renderer, segs, shadow, scale);
             sectionLines.add(new Line(count.type, segs, width, width, nameWidth, count.name,
-                "entity:" + entityId, 0, false, true, false));
+                "entity:" + entityId, 0, cull ? count.nearestCullDistanceSq : 0,
+                false, true, false));
+        }
+
+        if (cull) {
+            int maxCount = Math.max(0, maxCullCount.get());
+            List<Line> candidates = new ArrayList<>(playerLines.size() + sectionLines.size());
+            candidates.addAll(playerLines);
+            candidates.addAll(sectionLines);
+
+            if (candidates.size() > maxCount) {
+                candidates.sort(Comparator
+                    .comparingDouble((Line line) -> line.cullDistanceSq)
+                    .thenComparing(line -> String.valueOf(line.key)));
+
+                Set<Object> kept = new HashSet<>();
+                for (int i = 0; i < maxCount; i++) kept.add(candidates.get(i).key);
+
+                playerLines.removeIf(line -> !kept.contains(line.key));
+                sectionLines.removeIf(line -> !kept.contains(line.key));
+            }
         }
 
         sectionLines.sort(sectionOrder());
@@ -678,7 +779,9 @@ public class EntityListHud extends HudElement {
 
         double width = textWidth(renderer, segs, shadow, scale);
         double nameWidth = renderer.textWidth(accountName, shadow, scale);
-        return new Line(key, segs, width, width, nameWidth, accountName, accountName, distance, true, false, false);
+        double cullDistanceSq = cullDistanceSq(player);
+        return new Line(key, segs, width, width, nameWidth, accountName, accountName, distance, cullDistanceSq,
+            true, false, false);
     }
 
     @Override
@@ -755,11 +858,11 @@ public class EntityListHud extends HudElement {
 
         List<Seg> segs = new ArrayList<>(2);
         segs.add(line.segs.get(0));
-        segs.add(new Seg(" x0", copyColor(COUNT_COLOR)));
+        segs.add(new Seg(" x0", copyColor(countColor.get())));
 
         double width = textWidth(renderer, segs, shadow, scale);
         return new Line(line.key, segs, width, line.slotWidth, line.nameWidth, line.sortName, line.sortId,
-            0, false, true, true);
+            0, line.cullDistanceSq, false, true, true);
     }
 
     private boolean animationsEnabled() {
@@ -870,6 +973,14 @@ public class EntityListHud extends HudElement {
         return itemFilterMode.get() == FilterMode.Whitelist ? selected : !selected;
     }
 
+    private static double cullDistanceSq(Entity entity) {
+        return PlayerUtils.squaredDistanceToCamera(entity.getX(), entity.getY(), entity.getZ());
+    }
+
+    private static boolean isWithinCullRange(Entity entity, double rangeSq) {
+        return cullDistanceSq(entity) <= rangeSq;
+    }
+
     private static Color healthColor(double percentage) {
         if (percentage <= 0.333) return HEALTH_LOW;
         if (percentage <= 0.666) return HEALTH_MEDIUM;
@@ -903,6 +1014,7 @@ public class EntityListHud extends HudElement {
         final String name;
         final EntityType<?> type;
         int count;
+        double nearestCullDistanceSq = Double.MAX_VALUE;
 
         private TypeCount(String name, EntityType<?> type) {
             this.name = name;
@@ -918,6 +1030,7 @@ public class EntityListHud extends HudElement {
         final ItemKey key;
         int count;
         double nearestDistance = Double.MAX_VALUE;
+        double nearestCullDistanceSq = Double.MAX_VALUE;
 
         private ItemCount(String name, ItemKey key) {
             this.name = name;

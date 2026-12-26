@@ -1,11 +1,11 @@
 plugins {
-    id("net.fabricmc.fabric-loom") version "1.18-SNAPSHOT"
+    id("net.fabricmc.fabric-loom")
 }
 
 val minecraftVersion = providers.gradleProperty("minecraft_version").get()
 val loaderVersion = providers.gradleProperty("loader_version").get()
 val javaVersion = providers.gradleProperty("java_version").get()
-val meteorVersion = "$minecraftVersion-SNAPSHOT"
+val meteorVersion = providers.gradleProperty("meteor_version").orElse("$minecraftVersion-SNAPSHOT").get()
 val minecraftCompat = toMinecraftCompat(minecraftVersion)
 val meteorCompat = ">=$minecraftVersion-0"
 
